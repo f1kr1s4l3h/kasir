@@ -9,7 +9,7 @@ const seed=()=>({menu:[M(1,'Nasi Goreng Spesial','Makanan',25000,'🍛','Telur, 
 // Isi SUPABASE_URL dan SUPABASE_ANON_KEY dengan Project URL dan Publishable Key.
 const SUPABASE_URL = 'MASUKKAN_PROJECT_URL_DI_SINI';
 const SUPABASE_ANON_KEY = 'MASUKKAN_PUBLISHABLE_KEY_DI_SINI';
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+let sb = null;
 
 const load=()=>{try{return{...seed(),...JSON.parse(localStorage[KEY]||'{}')}}catch{return seed()}};
 let S=load(),cart=[],ui={q:'',cat:'Semua',note:'',cust:'',paid:'',method:'Tunai',st:'Semua',qq:'',hq:'',from:'',to:''},lastCall=S.called&&S.called.ts;
@@ -64,7 +64,10 @@ async function startApp(user){
   catch(e){console.error(e);showAuth('Gagal memuat database: '+e.message)}
 }
 async function initAuth(){
+  if(!window.supabase){showAuth('Library Supabase gagal dimuat. Periksa koneksi internet atau CDN.');return}
   if(SUPABASE_URL.includes('MASUKKAN_')||SUPABASE_ANON_KEY.includes('MASUKKAN_')){showAuth('Isi Project URL dan Publishable Key di script.js terlebih dahulu.');return}
+  try { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); }
+  catch(e){showAuth('Konfigurasi Supabase tidak valid: '+e.message);return}
   const {data,error}=await sb.auth.getSession();
   if(error){showAuth(error.message);return}
   if(data.session)await startApp(data.session.user);else showAuth();
