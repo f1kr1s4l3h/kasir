@@ -1,4 +1,4 @@
-/* ===== Data layer: ganti isi load()/save() dengan API backend/Supabase nanti ===== */
+﻿/* ===== Data layer: ganti isi load()/save() dengan API backend/Supabase nanti ===== */
 const KEY='kasir.v1',$=s=>document.querySelector(s),rp=n=>'Rp'+Math.round(+n||0).toLocaleString('id-ID');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dstr=d=>new Date(d).toLocaleDateString('sv'),today=()=>dstr(Date.now());
@@ -7,8 +7,8 @@ const M=(id,name,cat,price,emoji,desc)=>({id,name,cat,price,emoji,desc,ok:true,i
 const seed=()=>({menu:[M(1,'Nasi Goreng Spesial','Makanan',25000,'🍛','Telur, ayam, kerupuk'),M(2,'Mie Ayam Bakso','Makanan',22000,'🍜','Mie, ayam cincang, bakso'),M(3,'Ayam Geprek','Makanan',24000,'🍗','Sambal bawang pedas'),M(4,'Es Teh Manis','Minuman',6000,'🧊','Teh dingin segar'),M(5,'Kopi Susu Gula Aren','Minuman',18000,'☕','Espresso, susu, gula aren'),M(6,'Jus Alpukat','Minuman',16000,'🥑','Alpukat, susu coklat'),M(7,'Kentang Goreng','Snack',14000,'🍟','Garing, bumbu balado'),M(8,'Pisang Coklat','Snack',12000,'🍌','Lumer dengan keju')],trx:[],seq:{d:'',n:0},called:null,cfg:{name:'Kedai Senja',addr:'Jl. Slamet Riyadi No. 1, Surakarta',paper:'58',foot:'Terima kasih, sampai jumpa lagi!'}});
 // ===== Supabase configuration =====
 // Isi SUPABASE_URL dan SUPABASE_ANON_KEY dengan Project URL dan Publishable Key.
-const SUPABASE_URL = 'MASUKKAN_PROJECT_URL_DI_SINI';
-const SUPABASE_ANON_KEY = 'MASUKKAN_PUBLISHABLE_KEY_DI_SINI';
+const SUPABASE_URL = 'https://nllpooqinwszjuvchiyy.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_PjfwFwrJcroCsL9mtodztQ_rap4-ZMw';
 let sb = null;
 
 const load=()=>{try{return{...seed(),...JSON.parse(localStorage[KEY]||'{}')}}catch{return seed()}};
@@ -170,3 +170,5 @@ const k={q:'q',qq:'qq',hq:'hq',cust:'cust',note:'note',paid:'paid',from:'from',t
 addEventListener('hashchange',draw);
 addEventListener('storage',e=>{if(e.key==KEY){S=load();draw()}});
 initAuth();
+
+
