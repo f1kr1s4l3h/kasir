@@ -5,9 +5,71 @@ const dstr=d=>new Date(d).toLocaleDateString('sv'),today=()=>dstr(Date.now());
 const tm=d=>new Date(d).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
 const M=(id,name,cat,price,emoji,desc)=>({id,name,cat,price,emoji,desc,ok:true,img:''});
 const seed=()=>({menu:[M(1,'Nasi Goreng Spesial','Makanan',25000,'🍛','Telur, ayam, kerupuk'),M(2,'Mie Ayam Bakso','Makanan',22000,'🍜','Mie, ayam cincang, bakso'),M(3,'Ayam Geprek','Makanan',24000,'🍗','Sambal bawang pedas'),M(4,'Es Teh Manis','Minuman',6000,'🧊','Teh dingin segar'),M(5,'Kopi Susu Gula Aren','Minuman',18000,'☕','Espresso, susu, gula aren'),M(6,'Jus Alpukat','Minuman',16000,'🥑','Alpukat, susu coklat'),M(7,'Kentang Goreng','Snack',14000,'🍟','Garing, bumbu balado'),M(8,'Pisang Coklat','Snack',12000,'🍌','Lumer dengan keju')],trx:[],seq:{d:'',n:0},called:null,cfg:{name:'Kedai Senja',addr:'Jl. Slamet Riyadi No. 1, Surakarta',paper:'58',foot:'Terima kasih, sampai jumpa lagi!'}});
-const load=()=>{try{return{...seed(),...JSON.parse(localStorage[KEY])}}catch{return seed()}};
-const save=()=>localStorage[KEY]=JSON.stringify(S);
+// ===== Supabase configuration =====
+// Isi SUPABASE_URL dan SUPABASE_ANON_KEY dengan Project URL dan Publishable Key.
+const SUPABASE_URL = 'MASUKKAN_PROJECT_URL_DI_SINI';
+const SUPABASE_ANON_KEY = 'MASUKKAN_PUBLISHABLE_KEY_DI_SINI';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const load=()=>{try{return{...seed(),...JSON.parse(localStorage[KEY]||'{}')}}catch{return seed()}};
 let S=load(),cart=[],ui={q:'',cat:'Semua',note:'',cust:'',paid:'',method:'Tunai',st:'Semua',qq:'',hq:'',from:'',to:''},lastCall=S.called&&S.called.ts;
+let currentUser=null, syncTimer=null, applyingRemote=false, realtimeChannel=null;
+const save=()=>{
+  localStorage[KEY]=JSON.stringify(S);
+  if(currentUser && !applyingRemote){
+    clearTimeout(syncTimer);
+    syncTimer=setTimeout(syncToCloud,500);
+  }
+};
+async function syncToCloud(){
+  if(!currentUser)return;
+  const {error}=await sb.from('kasir_state').upsert({user_id:currentUser.id,data:S,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+  if(error){console.error('Supabase sync:',error);toast('Gagal sinkronisasi: '+error.message)}
+}
+async function loadFromCloud(){
+  const {data,error}=await sb.from('kasir_state').select('data').eq('user_id',currentUser.id).maybeSingle();
+  if(error)throw error;
+  if(data && data.data){S={...seed(),...data.data};localStorage[KEY]=JSON.stringify(S)}
+  else { // Migrasikan data lokal perangkat pertama ke cloud.
+    S=load(); await syncToCloud();
+  }
+}
+function watchCloud(){
+  if(realtimeChannel)sb.removeChannel(realtimeChannel);
+  realtimeChannel=sb.channel('kasir-state-'+currentUser.id)
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'kasir_state',filter:'user_id=eq.'+currentUser.id},payload=>{
+      if(!payload.new?.data)return;
+      applyingRemote=true;S={...seed(),...payload.new.data};localStorage[KEY]=JSON.stringify(S);draw();applyingRemote=false;
+    }).subscribe();
+}
+function showAuth(message=''){
+  let el=document.getElementById('auth-screen');
+  if(!el){el=document.createElement('div');el.id='auth-screen';el.innerHTML=`<form id="auth-form" class="auth-card"><h1>Kasir Senja</h1><p>Masuk untuk menyinkronkan data kasir antarperangkat.</p><label>Email</label><input id="auth-email" type="email" required autocomplete="email" placeholder="email@contoh.com"><label>Password</label><input id="auth-password" type="password" required minlength="6" autocomplete="current-password" placeholder="Minimal 6 karakter"><div id="auth-message" role="status"></div><button class="ac" type="submit" id="auth-login">Masuk</button><button class="ghost" type="button" id="auth-signup">Buat akun baru</button></form>`;document.body.appendChild(el);
+    el.querySelector('#auth-form').addEventListener('submit',async e=>{e.preventDefault();await authenticate(false)});
+    el.querySelector('#auth-signup').addEventListener('click',()=>authenticate(true));
+  }
+  el.style.display='grid';el.querySelector('#auth-message').textContent=message;
+}
+async function authenticate(signup){
+  const email=$('#auth-email').value.trim(),password=$('#auth-password').value;
+  const msg=$('#auth-message');msg.textContent='Memproses...';
+  const result=signup?await sb.auth.signUp({email,password}):await sb.auth.signInWithPassword({email,password});
+  if(result.error){msg.textContent=result.error.message;return}
+  if(signup && !result.data.session){msg.textContent='Akun dibuat. Periksa email untuk konfirmasi, lalu masuk.';return}
+  await startApp(result.data.session?.user||result.data.user);
+}
+async function startApp(user){
+  if(!user)return;currentUser=user;
+  try{await loadFromCloud();watchCloud();document.getElementById('auth-screen')?.remove();draw();}
+  catch(e){console.error(e);showAuth('Gagal memuat database: '+e.message)}
+}
+async function initAuth(){
+  if(SUPABASE_URL.includes('MASUKKAN_')||SUPABASE_ANON_KEY.includes('MASUKKAN_')){showAuth('Isi Project URL dan Publishable Key di script.js terlebih dahulu.');return}
+  const {data,error}=await sb.auth.getSession();
+  if(error){showAuth(error.message);return}
+  if(data.session)await startApp(data.session.user);else showAuth();
+  sb.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'){currentUser=null;if(realtimeChannel)sb.removeChannel(realtimeChannel);showAuth()}});
+}
 
 /* ===== Util ===== */
 const ic=p=>`<svg class="i" viewBox="0 0 24 24">${p}</svg>`;
@@ -90,7 +152,8 @@ function resize(f){return new Promise(r=>{const i=new Image;i.onload=()=>{const 
 function draw(){const r=route(),a=document.activeElement,id=a&&a.id,pos=a&&a.selectionStart;
 document.body.classList.toggle('disp',r=='display');document.body.classList.toggle('hascart',r=='kasir');
 $('#brand').innerHTML=`${esc(S.cfg.name)}<small>Sistem kasir</small>`;
-$('#nav').innerHTML=NAV.map(n=>`<a href="#${n[0]}" class="${n[0]==r?'on':''}" ${n[0]=='display'?'target="_blank" rel="noopener"':''}>${ic(n[2])}<span>${n[1]}</span></a>`).join('');
+$('#nav').innerHTML=NAV.map(n=>`<a href="#${n[0]}" class="${n[0]==r?'on':''}" ${n[0]=='display'?'target="_blank" rel="noopener"':''}>${ic(n[2])}<span>${n[1]}</span></a>`).join('')+`<a href="#" id="logout-link">⇥<span>Keluar</span></a>`;
+$('#logout-link')?.addEventListener('click',async e=>{e.preventDefault();if(confirm('Keluar dari akun kasir?'))await sb.auth.signOut()});
 $('#view').innerHTML=(V[r]||V.dashboard)();
 if(id&&$('#'+id)){$('#'+id).focus();try{$('#'+id).setSelectionRange(pos,pos)}catch{}}
 if(r=='display')tick(),checkCall()}
@@ -103,4 +166,4 @@ document.addEventListener('input',e=>{if(e.target.id=='paid'){ui.paid=e.target.v
 const k={q:'q',qq:'qq',hq:'hq',cust:'cust',note:'note',paid:'paid',from:'from',to:'to',cat:'cat',st:'st',method:'method'}[e.target.id];if(k){ui[k]=e.target.value;draw()}});
 addEventListener('hashchange',draw);
 addEventListener('storage',e=>{if(e.key==KEY){S=load();draw()}});
-draw();
+initAuth();

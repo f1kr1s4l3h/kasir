@@ -81,3 +81,8 @@ body.disp #side{display:none}body.disp #view{padding:0}
  dialog{padding:14px}
  th,td{padding:7px 5px}
 }
+
+/* Supabase authentication screen */
+#auth-screen{position:fixed;inset:0;z-index:1000;background:#f3f4f2;display:none;place-items:center;padding:20px}
+.auth-card{width:min(420px,100%);background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px;box-shadow:0 18px 55px #0001}
+.auth-card h1{margin-bottom:6px}.auth-card p{color:var(--mut);margin-bottom:16px}.auth-card button{width:100%;margin-top:12px}.auth-card #auth-message{font-size:13px;color:var(--bad);margin-top:10px;min-height:18px}
