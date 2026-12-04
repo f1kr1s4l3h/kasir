@@ -889,7 +889,7 @@ V.dashboard = () => {
     );
 
     return `
-        <h1>Dashboard</h1>
+        <div class="pagehead"><div><h1>Dashboard</h1><small style="color:var(--mut)">Ringkasan operasional · ${new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</small></div><a class="open-pos" href="#kasir"><button class="ac">▣ Buka Kasir</button></a></div>
 
         <div class="stats">
 
@@ -947,13 +947,10 @@ V.dashboard = () => {
         </div>
 
         <div class="card" style="margin-top:14px">
-            <h3>Antrian berjalan</h3>
-
-            ${run.map(t => `
-                <span class="badge ${t.status}" style="font-size:16px;margin-right:6px">
-                    ${t.q} · ${t.status}
-                </span>
-            `).join('') || '<p class="empty">Tidak ada antrian aktif.</p>'}
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px"><h3 style="margin:0">Antrian berjalan</h3><a href="#antrian" style="font-size:12px;color:var(--ac);font-weight:700;text-decoration:none">Lihat semua antrian →</a></div>
+            <div class="tbl"><table><thead><tr><th>Antrian</th><th>Pelanggan</th><th>Pesanan</th><th>Waktu</th><th>Total</th><th>Status</th></tr></thead><tbody>
+            ${run.slice(0,6).map(t => `<tr><td><b>${esc(t.q)}</b></td><td>${esc(t.cust || 'Pelanggan')}</td><td>${t.items.map(i=>`${i.qty}x ${esc(i.name)}`).join(', ')}</td><td>${tm(t.t)} WIB</td><td><b>${rp(t.total)}</b></td><td><span class="badge ${t.status}">${t.status}</span></td></tr>`).join('') || '<tr><td colspan="6" class="empty">Tidak ada antrian aktif.</td></tr>'}
+            </tbody></table></div>
         </div>
     `;
 };
@@ -972,7 +969,7 @@ V.kasir = () => {
     const kb = (+ui.paid || 0) - tot;
 
     return `
-        <h1>Kasir</h1>
+        <div class="pagehead"><div><h1>Kasir / Transaksi</h1><small style="color:var(--mut)">Pilih menu untuk ditambahkan ke pesanan aktif</small></div><span class="badge">${S.menu.filter(m=>m.ok).length} menu tersedia</span></div>
 
         <div class="pos">
 
@@ -1016,7 +1013,7 @@ V.kasir = () => {
 
             <div class="card cart" id="cart">
 
-                <h3>Pesanan</h3>
+                <h3>Pesanan <span style="font-size:10px;color:var(--mut);font-weight:500">${cart.reduce((a,c)=>a+c.qty,0)} item</span></h3>
 
                 ${cart.map(c => `
                     <div class="ci">
@@ -1046,7 +1043,7 @@ V.kasir = () => {
                 <label>Metode</label>
 
                 <select id="method">
-                    ${['Tunai', 'QRIS', 'Transfer'].map(x => `
+                    ${['Tunai', 'QRIS', 'Debit'].map(x => `
                         <option ${x == ui.method ? 'selected' : ''}>
                             ${x}
                         </option>
