@@ -817,7 +817,9 @@ const cats = () => [
     )
 ];
 
-const sumT = l => l.reduce((a, t) => a + t.total, 0);
+const sumT = l => l.reduce((a, t) => a + (Number(t.subtotal ?? t.total) || 0), 0);
+const sumAdmin = l => l.reduce((a, t) => a + (Number(t.adminFee) || 0), 0);
+const calcAdminFee = subtotal => Math.round(subtotal * 0.05);
 
 const todayT = () => S.trx.filter(t => dstr(t.t) == today());
 
@@ -913,6 +915,11 @@ V.dashboard = () => {
                 <span>Pesanan selesai</span>
             </div>
 
+            <div class="card stat admin-stat">
+                <b>${rp(sumAdmin(T.filter(t => t.status != 'Dibatalkan')))}</b>
+                <span>Pendapatan Admin (5%)</span>
+            </div>
+
         </div>
 
         <div class="grid2">
@@ -964,7 +971,9 @@ V.kasir = () => {
         m.name.toLowerCase().includes(ui.q.toLowerCase())
     );
 
-    const tot = cart.reduce((a, c) => a + c.price * c.qty, 0);
+    const subtotal = cart.reduce((a, c) => a + c.price * c.qty, 0);
+    const adminFee = calcAdminFee(subtotal);
+    const tot = subtotal + adminFee;
 
     const kb = (+ui.paid || 0) - tot;
 
@@ -1050,8 +1059,16 @@ V.kasir = () => {
                     `).join('')}
                 </select>
 
+                <div class="tot" style="font-size:14px">
+                    <span>Subtotal</span>
+                    <span>${rp(subtotal)}</span>
+                </div>
+                <div class="tot" style="font-size:14px">
+                    <span>Biaya admin (5%)</span>
+                    <span>${rp(adminFee)}</span>
+                </div>
                 <div class="tot">
-                    <span>Total</span>
+                    <span>Total bayar</span>
                     <span>${rp(tot)}</span>
                 </div>
 
@@ -1450,7 +1467,9 @@ const A = {
     },
 
     pay(_, ok) {
-        const tot = cart.reduce((a, c) => a + c.price * c.qty, 0);
+        const subtotal = cart.reduce((a, c) => a + c.price * c.qty, 0);
+        const adminFee = calcAdminFee(subtotal);
+        const tot = subtotal + adminFee;
 
         if (!cart.length) return toast('Keranjang kosong');
 
@@ -1468,8 +1487,16 @@ const A = {
                     style="display:block;max-width:100%;max-height:62vh;margin:8px auto;border-radius:10px"
                 >
 
+                <div class="tot" style="font-size:14px">
+                    <span>Subtotal</span>
+                    <span>${rp(subtotal)}</span>
+                </div>
+                <div class="tot" style="font-size:14px">
+                    <span>Biaya admin (5%)</span>
+                    <span>${rp(adminFee)}</span>
+                </div>
                 <div class="tot">
-                    <span>Total</span>
+                    <span>Total bayar</span>
                     <span>${rp(tot)}</span>
                 </div>
 
@@ -1506,6 +1533,8 @@ const A = {
             items: cart.map(c => ({ ...c })),
             note: ui.note,
             cust: ui.cust,
+            subtotal,
+            adminFee,
             total: tot,
             paid,
             change: paid - tot,
@@ -1733,7 +1762,15 @@ const A = {
             <hr>
 
             <div class="r">
-                <b>Total</b>
+                <span>Subtotal</span>
+                <span>${rp(t.subtotal ?? t.total)}</span>
+            </div>
+            <div class="r">
+                <span>Biaya admin (5%)</span>
+                <span>${rp(t.adminFee || 0)}</span>
+            </div>
+            <div class="r">
+                <b>Total bayar</b>
                 <b>${rp(t.total)}</b>
             </div>
 
@@ -1948,7 +1985,8 @@ document.addEventListener('input', e => {
     if (e.target.id == 'paid') {
         ui.paid = e.target.value;
 
-        const tot = cart.reduce((a, c) => a + c.price * c.qty, 0);
+        const subtotal = cart.reduce((a, c) => a + c.price * c.qty, 0);
+        const tot = subtotal + calcAdminFee(subtotal);
 
         const kb = (+ui.paid || 0) - tot;
 
