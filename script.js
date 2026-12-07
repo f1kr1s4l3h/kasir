@@ -89,6 +89,47 @@ let S = load();
 
 let cart = [];
 
+function snapshotShop() {
+    return { menu: S.menu, trx: S.trx, seq: S.seq, called: S.called, cfg: S.cfg };
+}
+
+function ensureShops() {
+    if (!Array.isArray(S.shops) || !S.shops.length) {
+        const id = 'shop-' + Date.now();
+        S.shops = [{ id, name: S.cfg?.name || 'Kedai Senja', addr: S.cfg?.addr || '', data: snapshotShop() }];
+        S.activeShopId = id;
+    }
+    if (!S.activeShopId || !S.shops.some(x => x.id === S.activeShopId)) S.activeShopId = S.shops[0].id;
+    const active = S.shops.find(x => x.id === S.activeShopId);
+    if (active?.data) Object.assign(S, active.data);
+    else active.data = snapshotShop();
+}
+
+function persistActiveShop() {
+    if (!Array.isArray(S.shops)) return;
+    const active = S.shops.find(x => x.id === S.activeShopId);
+    if (active) {
+        active.name = S.cfg.name;
+        active.addr = S.cfg.addr;
+        active.data = snapshotShop();
+    }
+}
+
+function switchShop(id) {
+    if (id === S.activeShopId) return;
+    persistActiveShop();
+    const target = S.shops.find(x => x.id === id);
+    if (!target) return;
+    S.activeShopId = id;
+    Object.assign(S, target.data || seed());
+    cart = [];
+    ui.q = ''; ui.cat = 'Semua'; ui.st = 'Semua';
+    save();
+    draw();
+    toast('Berhasil berpindah ke ' + target.name);
+}
+
+
 let ui = {
     q: '',
     cat: 'Semua',
@@ -166,6 +207,7 @@ function authErrorMessage(error) {
 // ===== DATABASE SUPABASE =====
 
 const save = () => {
+    persistActiveShop();
     localStorage[KEY] = JSON.stringify(S);
 
     if (currentUser && !applyingRemote) {
@@ -217,14 +259,14 @@ async function loadFromCloud() {
             ...seed(),
             ...data.data
         };
-
+        ensureShops();
         localStorage[KEY] = JSON.stringify(S);
 
     } else {
 
         // Migrasi data lokal ke Supabase
         S = load();
-
+        ensureShops();
         await syncToCloud();
     }
 }
@@ -258,7 +300,7 @@ function watchCloud() {
                     ...seed(),
                     ...payload.new.data
                 };
-
+                ensureShops();
                 localStorage[KEY] = JSON.stringify(S);
 
                 draw();
@@ -1419,13 +1461,23 @@ V.pengaturan = () => {
             </select>
 
             <div class="bar" style="margin-top:16px">
-
                 <button class="ac" data-act="scfg">Simpan</button>
-
-                <button class="bad" data-act="reset">Reset semua data</button>
-
+                <button class="bad" data-act="reset">Reset data toko ini</button>
             </div>
 
+        </div>
+
+        <div class="card" style="max-width:480px;margin-top:16px">
+            <h3>Manajemen Toko</h3>
+            <p style="color:var(--mut);font-size:12px;margin-bottom:10px">Tambahkan cabang. Setiap toko memiliki menu, transaksi, antrean, dan riwayat sendiri.</p>
+            <label>Nama toko baru</label>
+            <input id="new_shop_name" placeholder="Contoh: Kedai Senja Cabang 2">
+            <label>Alamat toko</label>
+            <input id="new_shop_addr" placeholder="Alamat cabang">
+            <button class="ac" style="margin-top:14px" data-act="addShop">+ Tambah Toko</button>
+            <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+            <b>Daftar toko (${S.shops?.length || 1})</b>
+            ${(S.shops || []).map(x => `<div class="shop-row"><div><b>${esc(x.name)}</b><small>${esc(x.addr || 'Alamat belum diisi')}</small></div>${x.id === S.activeShopId ? '<span class="badge">Aktif</span>' : '<span class="badge">Tersimpan</span>'}</div>`).join('')}
         </div>
     `;
 };
@@ -1809,9 +1861,26 @@ const A = {
         draw();
     },
 
+    addShop() {
+        const name = $('#new_shop_name')?.value.trim();
+        const addr = $('#new_shop_addr')?.value.trim();
+        if (!name) return toast('Nama toko wajib diisi');
+        if (!Array.isArray(S.shops)) ensureShops();
+        const id = 'shop-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+        const data = seed();
+        data.cfg.name = name;
+        data.cfg.addr = addr;
+        S.shops.push({ id, name, addr, data });
+        save();
+        switchShop(id);
+    },
+
     reset() {
-        if (confirm('Hapus SEMUA data?')) {
-            S = seed();
+        if (confirm('Reset menu, transaksi, antrean, dan riwayat hanya untuk toko ini? Toko lain tidak terpengaruh.')) {
+            const cfg = S.cfg;
+            const fresh = seed();
+            fresh.cfg = cfg;
+            Object.assign(S, fresh);
 
             save();
 
@@ -1882,7 +1951,12 @@ function draw() {
         <small>Sistem kasir</small>
     `;
 
-    $('#nav').innerHTML = NAV.map(n => `
+    $('#nav').innerHTML = `
+        <div class="shop-switch-wrap">
+            <label for="shop-switcher">Toko aktif</label>
+            <select id="shop-switcher">${(S.shops || []).map(x => `<option value="${esc(x.id)}" ${x.id === S.activeShopId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+        </div>
+        ${NAV.map(n => `
         <a
             href="#${n[0]}"
             class="${n[0] == r ? 'on' : ''}"
@@ -1891,11 +1965,13 @@ function draw() {
             ${ic(n[2])}
             <span>${n[1]}</span>
         </a>
-    `).join('') + `
+    `).join('')}
         <a href="#" id="logout-link">
             ⇥<span>Keluar</span>
         </a>
     `;
+
+    $('#shop-switcher')?.addEventListener('change', e => switchShop(e.target.value));
 
     $('#logout-link')?.addEventListener('click', async e => {
         e.preventDefault();

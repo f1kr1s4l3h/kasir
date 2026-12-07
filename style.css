@@ -62,3 +62,12 @@ body.disp #side{display:none}body.disp #view{padding:0}
 /* Header halaman sesuai referensi */
 .pagehead{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px}.pagehead h1{margin:0}.pagehead small{display:block;margin-top:3px}.pagehead .open-pos{text-decoration:none}.pagehead .badge{white-space:nowrap}
 @media(max-width:560px){.pagehead{align-items:flex-start}.pagehead .open-pos button{padding:8px;font-size:12px}}
+
+/* Multi-toko */
+.shop-switch-wrap{padding:10px 9px 14px;margin-bottom:8px;border-bottom:1px solid #ffffff18}
+.shop-switch-wrap label{color:#aeb2c8;margin:0 0 6px;font-size:11px}
+.shop-switch-wrap select{background:#2b3049;color:#fff;border:1px solid #454b68;padding:9px;font-size:12px}
+.shop-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.shop-row:last-child{border-bottom:0}
+.shop-row small{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+@media(max-width:800px){.shop-switch-wrap{min-width:180px;display:flex;align-items:center;gap:8px;margin:0;padding:4px 7px;border:0}.shop-switch-wrap label{white-space:nowrap;margin:0}.shop-switch-wrap select{min-width:145px;width:auto}#nav{align-items:center}}
