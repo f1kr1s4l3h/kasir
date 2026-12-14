@@ -14,7 +14,8 @@ Vanilla JS + Supabase (auth, cloud sync, realtime). Tanpa build step — cukup b
    > Jangan buka lewat `file://` — service worker dan beberapa fitur butuh `http(s)`.
 
 2. Jalankan `supabase.sql` di **Supabase Dashboard → SQL Editor** satu kali.
-   Isinya tabel `kasir_state`, **Row Level Security**, dan publication realtime.
+   Isinya tabel `kasir_state` (1 baris per toko), **Row Level Security**, dan publication realtime.
+   Sudah pakai versi lama? Jalankan ulang file ini — data lama otomatis jadi toko pertama.
 
 3. Isi kredensial di baris atas `script.js` kalau pakai project Supabase lain:
    ```js
@@ -50,6 +51,7 @@ Dashboard dan Laporan kini memisahkan tiga angka yang sebelumnya tercampur:
 ### Fitur baru
 | Fitur | Keterangan |
 |---|---|
+| **Multi toko** | Tambah cabang di **Pengaturan → Toko & cabang**. Tiap toko punya menu, stok, transaksi, pelanggan, shift, dan pengaturan sendiri, tersimpan di cloud per toko. Ganti toko lewat nama toko di sidebar. |
 | **Stok & HPP** | Lacak stok per menu, batas stok menipis, otomatis "habis" di 0, stok balik saat transaksi dibatalkan. Harga modal dipakai untuk hitung margin & laba. |
 | **Stok masuk** | Dialog input stok setelah belanja, sekalian catat jadi pengeluaran. |
 | **Opsi menu** | Suhu (panas/dingin), Ukuran S/M/L dengan tambahan harga, Gula, Es, dan Level pedas — diatur per menu, muncul sebagai pilihan di kartu kasir. Satu menu dengan opsi berbeda jadi baris bill terpisah. |

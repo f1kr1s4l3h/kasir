@@ -4,12 +4,30 @@
 -- Aman dijalankan ulang (idempotent).
 -- =====================================================
 
--- 1. Tabel penyimpanan state kasir (1 baris per akun)
+-- 1. Tabel penyimpanan state kasir (1 baris per toko, 1 akun bisa punya banyak toko)
 create table if not exists public.kasir_state (
-  user_id    uuid primary key references auth.users (id) on delete cascade,
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  store_id   text not null default 'main',
   data       jsonb not null default '{}'::jsonb,
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  primary key (user_id, store_id)
 );
+
+-- 1b. Migrasi dari versi lama (1 baris per akun) → multi toko.
+--     Data lama otomatis menjadi toko 'main'. Aman dijalankan ulang.
+alter table public.kasir_state add column if not exists store_id text not null default 'main';
+
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.key_column_usage
+    where table_schema = 'public' and table_name = 'kasir_state'
+      and constraint_name = 'kasir_state_pkey' and column_name = 'store_id'
+  ) then
+    alter table public.kasir_state drop constraint if exists kasir_state_pkey;
+    alter table public.kasir_state add primary key (user_id, store_id);
+  end if;
+end $$;
 
 -- 2. Row Level Security: tiap akun HANYA bisa melihat datanya sendiri.
 --    Tanpa ini, siapa pun yang punya publishable key bisa membaca data semua toko.

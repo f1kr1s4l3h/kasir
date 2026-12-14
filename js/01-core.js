@@ -16,8 +16,11 @@
 const SUPABASE_URL = 'https://nllpooqinwszjuvchiyy.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_PjfwFwrJcroCsL9mtodztQ_rap4-ZMw';
 
-const KEY = 'kasir.v1';          // penyimpanan lokal utama
+const KEY = 'kasir.v1';          // penyimpanan lokal toko utama (toko lain: kasir.v1.<id>)
 const PREF = 'kasir.pref';       // preferensi perangkat (tema, dll)
+const SHOPS = 'kasir.shops';     // daftar toko (cache lokal)
+const SHOP = 'kasir.shop';       // toko yang aktif di perangkat ini
+const MAIN_SHOP = 'main';        // id toko pertama / data lama
 
 let sb = null;
 let currentUser = null;
@@ -141,12 +144,46 @@ function migrate(data) {
   return S;
 }
 
-const load = () => {
-  try { return migrate(JSON.parse(localStorage[KEY] || '{}')); }
+/* ---- Multi toko: tiap toko punya data sendiri (menu, transaksi, stok, dll) ---- */
+
+const shopKey = id => id === MAIN_SHOP ? KEY : KEY + '.' + id;
+
+let shopId = localStorage[SHOP] || MAIN_SHOP;
+let shops = (() => {
+  try { const l = JSON.parse(localStorage[SHOPS] || '[]'); return Array.isArray(l) ? l : []; }
+  catch { return []; }
+})();
+
+function setShopId(id) {
+  shopId = id;
+  localStorage[SHOP] = id;
+}
+
+const saveShops = () => { localStorage[SHOPS] = JSON.stringify(shops); };
+
+const sortShops = () => shops.sort((a, b) =>
+  (a.id === MAIN_SHOP ? -1 : b.id === MAIN_SHOP ? 1 : 0) ||
+  String(a.name).localeCompare(String(b.name), 'id'));
+
+const load = (id = shopId) => {
+  try { return migrate(JSON.parse(localStorage[shopKey(id)] || '{}')); }
   catch { return seed(); }
 };
 
 let S = load();
+
+/* pastikan toko aktif ada di daftar & nama/alamatnya mengikuti pengaturan toko */
+function syncShopEntry() {
+  const info = { id: shopId, name: S.cfg.name, addr: S.cfg.addr };
+  const i = shops.findIndex(s => s.id === shopId);
+  if (i < 0) shops.push(info);
+  else if (shops[i].name !== info.name || shops[i].addr !== info.addr) shops[i] = info;
+  else return;
+  sortShops();
+  saveShops();
+}
+
+syncShopEntry();
 
 /* State UI (tidak ikut disimpan) */
 let cart = [];
@@ -361,13 +398,28 @@ function authErrorMessage(error) {
 }
 
 const save = () => {
-  localStorage[KEY] = JSON.stringify(S);
+  localStorage[shopKey(shopId)] = JSON.stringify(S);
+  syncShopEntry();
   if (currentUser && !applyingRemote) {
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(syncToCloud, 600);
+    syncTimer = setTimeout(() => syncToCloud(), 600);
     setSync('pending');
   }
 };
+
+/* true = tabel Supabase masih versi lama (tanpa kolom store_id):
+   aplikasi tetap jalan dengan 1 toko sampai supabase.sql terbaru dijalankan */
+let legacyDb = false;
+const isLegacyError = e => /store_id|multi toko/.test(e?.message || String(e));
+
+/* pesan error database yang lebih jelas */
+function dbError(error) {
+  const m = error?.message || String(error);
+  if (/store_id/.test(m)) {
+    return 'Database belum mendukung multi toko. Jalankan supabase.sql terbaru di Supabase → SQL Editor.';
+  }
+  return m;
+}
 
 let syncState = 'off';
 
@@ -386,35 +438,118 @@ function setSync(state) {
   el.textContent = label;
 }
 
-async function syncToCloud() {
-  if (!currentUser || !sb) return;
+async function syncToCloud(id = shopId, data = S) {
+  if (!currentUser || !sb) return true;
+  if (legacyDb && id !== MAIN_SHOP) return true;   // toko tambahan belum bisa ke cloud lama
   try {
-    const { error } = await sb.from('kasir_state').upsert({
-      user_id: currentUser.id,
-      data: S,
-      updated_at: new Date().toISOString()
-    }, { onConflict: 'user_id' });
+    const row = { user_id: currentUser.id, data, updated_at: new Date().toISOString() };
+    if (!legacyDb) row.store_id = id;
+    const { error } = await sb.from('kasir_state').upsert(row,
+      { onConflict: legacyDb ? 'user_id' : 'user_id,store_id' });
     if (error) throw error;
     setSync('ok');
+    return true;
   } catch (error) {
     console.error('Sync:', error);
     setSync('err');
-    toast('Gagal sinkronisasi: ' + error.message, 'err');
+    toast('Gagal sinkronisasi: ' + dbError(error), 'err');
+    return false;
   }
 }
 
-async function loadFromCloud() {
-  const { data, error } = await sb.from('kasir_state')
-    .select('data').eq('user_id', currentUser.id).maybeSingle();
-  if (error) throw error;
+/* kirim perubahan yang masih tertunda sebelum pindah toko */
+async function flushSync() {
+  clearTimeout(syncTimer);
+  if (currentUser && syncState === 'pending') return syncToCloud();
+  return true;
+}
 
-  if (data && data.data) {
-    S = migrate(data.data);
-    localStorage[KEY] = JSON.stringify(S);
-  } else {
-    S = load();            // migrasi data lokal ke cloud
-    await syncToCloud();
+/* daftar toko milik akun (hanya nama & alamat, tanpa seluruh data) */
+async function fetchShops() {
+  const { data, error } = await sb.from('kasir_state')
+    .select('store_id, name:data->cfg->>name, addr:data->cfg->>addr')
+    .eq('user_id', currentUser.id);
+  if (error) throw new Error(dbError(error));
+  return data.map(r => ({ id: r.store_id, name: r.name || 'Toko', addr: r.addr || '' }));
+}
+
+async function fetchShopData(id) {
+  if (legacyDb && id !== MAIN_SHOP) return null;
+  let q = sb.from('kasir_state').select('data').eq('user_id', currentUser.id);
+  if (!legacyDb) q = q.eq('store_id', id);
+  const { data, error } = await q.maybeSingle();
+  if (error) throw new Error(dbError(error));
+  return data?.data || null;
+}
+
+async function loadFromCloud() {
+  let list;
+  legacyDb = false;
+  try {
+    list = await fetchShops();
+  } catch (error) {
+    if (!isLegacyError(error)) throw error;
+    /* database lama: pakai 1 toko utama seperti sebelumnya */
+    legacyDb = true;
+    console.warn(dbError(error));
+    setShopId(MAIN_SHOP);
+    const data = await fetchShopData(MAIN_SHOP);
+    S = data ? migrate(data) : load();
+    localStorage[shopKey(shopId)] = JSON.stringify(S);
+    if (!data) await syncToCloud();
+    shops = [];
+    syncShopEntry();
+    return;
   }
+
+  if (!list.length) {
+    /* akun baru: unggah data toko aktif di perangkat ini ke cloud */
+    S = load();
+    shops = [];
+    await syncToCloud();
+    syncShopEntry();
+    return;
+  }
+
+  shops = list;
+  sortShops();
+  if (!shops.some(s => s.id === shopId)) setShopId(shops[0].id);
+
+  const data = await fetchShopData(shopId);
+  S = data ? migrate(data) : load();
+  localStorage[shopKey(shopId)] = JSON.stringify(S);
+  saveShops();
+  syncShopEntry();
+}
+
+/* ganti toko aktif: kosongkan bill, muat data toko tujuan */
+async function openShop(id, flush = true) {
+  if (flush) await flushSync();
+  setShopId(id);
+
+  cart = [];
+  Object.assign(ui, { q: '', cat: 'Semua', note: '', cust: '', custId: '', paid: '', table: '', disc: 0, opt: {} });
+
+  if (currentUser) {
+    setSync('pending');
+    try {
+      const data = await fetchShopData(id);
+      S = data ? migrate(data) : load(id);
+      localStorage[shopKey(id)] = JSON.stringify(S);
+      if (!data) await syncToCloud();
+      setSync('ok');
+    } catch (error) {
+      S = load(id);
+      setSync('err');
+      toast('Memakai data di perangkat: ' + error.message, 'err');
+    }
+  } else {
+    S = load(id);
+  }
+
+  lastCall = S.called && S.called.ts;
+  syncShopEntry();
+  draw();
 }
 
 function watchCloud() {
@@ -425,10 +560,39 @@ function watchCloud() {
       event: '*', schema: 'public', table: 'kasir_state',
       filter: 'user_id=eq.' + currentUser.id
     }, payload => {
-      if (!payload.new?.data) return;
+      /* toko dihapus dari perangkat lain */
+      if (payload.eventType === 'DELETE') {
+        const old = payload.old || {};
+        if (old.user_id && old.user_id !== currentUser.id) return;
+        const gone = old.store_id;
+        if (!gone || !shops.some(s => s.id === gone)) return;
+        shops = shops.filter(s => s.id !== gone);
+        saveShops();
+        localStorage.removeItem(shopKey(gone));
+        if (gone === shopId && shops.length) {
+          toast('Toko ini dihapus dari perangkat lain');
+          openShop(shops[0].id, false);
+        }
+        return;
+      }
+
+      const row = payload.new;
+      if (!row?.data) return;
+      const storeId = row.store_id || MAIN_SHOP;
+
+      /* perubahan toko lain: cukup perbarui daftar toko */
+      if (storeId !== shopId) {
+        const info = { id: storeId, name: row.data.cfg?.name || 'Toko', addr: row.data.cfg?.addr || '' };
+        const i = shops.findIndex(s => s.id === storeId);
+        if (i < 0) shops.push(info); else shops[i] = info;
+        sortShops();
+        saveShops();
+        return;
+      }
+
       applyingRemote = true;
-      S = migrate(payload.new.data);
-      localStorage[KEY] = JSON.stringify(S);
+      S = migrate(row.data);
+      localStorage[shopKey(shopId)] = JSON.stringify(S);
       draw();
       applyingRemote = false;
     })
@@ -571,6 +735,7 @@ function startDemo() {
   demoMode = true;
   currentUser = null;
   S = load();
+  syncShopEntry();
   $('#auth-screen')?.remove();
   document.body.classList.add('ready');
   draw();

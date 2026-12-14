@@ -28,8 +28,11 @@ function draw() {
 
   /* merek */
   $('#brand').innerHTML = `
-    <div class="mark">🌇</div>
-    <b title="${esc(S.cfg.name)}">${esc(S.cfg.name)}</b>`;
+    <button class="brand-btn" data-act="shoppick" title="${esc(S.cfg.name)} — ganti toko">
+      <div class="mark">🌇</div>
+      <b>${esc(S.cfg.name)}</b>
+      ${shops.length > 1 ? `<small class="shop-count">${shops.length} toko ▾</small>` : ''}
+    </button>`;
 
   /* navigasi samping */
   $('#nav').innerHTML = NAV.map(n => {
@@ -200,7 +203,20 @@ document.addEventListener('keydown', e => {
 addEventListener('hashchange', () => { document.body.classList.remove('navopen'); draw(); });
 
 addEventListener('storage', e => {
-  if (e.key == KEY) { S = load(); draw(); }
+  /* toko aktif diganti di tab lain (mis. layar antrian ikut pindah toko) */
+  if (e.key == SHOP && e.newValue && e.newValue !== shopId) {
+    shopId = e.newValue;
+    S = load();
+    lastCall = S.called && S.called.ts;
+    draw();
+    return;
+  }
+  if (e.key == SHOPS) {
+    try { shops = JSON.parse(e.newValue || '[]'); } catch {}
+    draw();
+    return;
+  }
+  if (e.key == shopKey(shopId)) { S = load(); draw(); }
 });
 
 /* ============ 10. PWA ============ */

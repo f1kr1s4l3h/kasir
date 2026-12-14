@@ -16,12 +16,13 @@ const dlgHead = (title, sub = '') => `
   </div>`;
 
 /* aksi yang tidak otomatis menyimpan / menggambar ulang */
+const SHOP_ACTS = ['shopform', 'shopadd', 'shopopen', 'shopdel', 'shoppick', 'shopmanage'];
 const NO_SAVE = new Set(['mform', 'close', 'print', 'csv', 'snd', 'detail', 'expform', 'custform',
   'openshift', 'closeshift', 'stockin', 'heldlist', 'voidask', 'printrep', 'backup', 'restore',
-  'pickcust', 'opencart', 'setopt', 'noteitem', 'notepick']);
+  'pickcust', 'opencart', 'setopt', 'noteitem', 'notepick', ...SHOP_ACTS]);
 const NO_DRAW = new Set(['mform', 'close', 'detail', 'expform', 'custform', 'openshift',
   'closeshift', 'stockin', 'heldlist', 'voidask', 'printrep', 'backup', 'restore', 'pickcust',
-  'csv', 'snd', 'noteitem', 'notepick']);
+  'csv', 'snd', 'noteitem', 'notepick', ...SHOP_ACTS]);
 
 const A = {
 
@@ -782,7 +783,8 @@ const A = {
   },
 
   backup() {
-    dl(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }), 'backup-kasir-' + today() + '.json');
+    const slug = String(S.cfg.name || 'toko').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    dl(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }), `backup-${slug}-${today()}.json`);
     toast('Backup diunduh', 'ok');
   },
 
@@ -873,13 +875,111 @@ const A = {
   },
 
   reset() {
-    if (!confirm('Hapus SEMUA data (menu, transaksi, pelanggan)? Tindakan ini tidak bisa dibatalkan.')) return;
+    if (!confirm(`Hapus SEMUA data toko "${S.cfg.name}" (menu, transaksi, pelanggan)? Toko lain tidak terpengaruh. Tindakan ini tidak bisa dibatalkan.`)) return;
     if (!confirm('Yakin? Sebaiknya backup dulu.')) return;
+    const { name, addr, phone } = S.cfg;
     S = seed();
+    Object.assign(S.cfg, { name, addr, phone });
     cart = [];
     save();
     draw();
-    toast('Semua data direset');
+    toast('Data toko direset');
+  },
+
+  /* ---- multi toko ---- */
+  shopform() {
+    openDlg(dlgHead('Tambah toko', 'Cabang baru dengan data terpisah') + `
+      <label>Nama toko</label>
+      <input id="s_name" placeholder="mis. Kedai Senja Cabang Solo Baru" maxlength="60">
+      <label>Alamat</label>
+      <input id="s_addr" placeholder="opsional">
+      <label class="switch" style="margin-top:14px">
+        <input type="checkbox" id="s_copy" checked>
+        <i></i><span>Salin menu & pengaturan biaya dari "${esc(S.cfg.name)}"</span>
+      </label>
+      <p class="hint">Stok menu yang disalin dimulai dari 0. Transaksi, pelanggan, dan shift tidak ikut disalin.
+        Kalau tidak dicentang, toko baru memakai menu contoh.</p>
+      <div class="dlg-acts">
+        <button class="ghost" data-act="close">Batal</button>
+        <button class="ac" data-act="shopadd">Tambah & buka</button>
+      </div>`);
+    setTimeout(() => $('#s_name')?.focus(), 50);
+  },
+
+  async shopadd() {
+    const name = $('#s_name').value.trim();
+    const addr = $('#s_addr').value.trim();
+    if (!name) return toast('Nama toko wajib diisi', 'err');
+    if (shops.some(s => s.name.toLowerCase() === name.toLowerCase())) return toast('Nama toko sudah dipakai', 'err');
+    if (currentUser && legacyDb) return toast(dbError({ message: 'store_id' }), 'err');
+
+    const data = seed();
+    if ($('#s_copy').checked) {
+      data.menu = JSON.parse(JSON.stringify(S.menu)).map(m => (m.trackStock ? { ...m, stock: 0 } : m));
+      data.cfg = { ...JSON.parse(JSON.stringify(S.cfg)) };
+    }
+    Object.assign(data.cfg, { name, addr, phone: '' });
+
+    const id = 's' + uid();
+    localStorage[shopKey(id)] = JSON.stringify(data);
+    shops.push({ id, name, addr });
+    sortShops();
+    saveShops();
+    closeDlg();
+
+    if (currentUser) {
+      await flushSync();
+      if (!await syncToCloud(id, data)) return draw();
+    }
+    await openShop(id, false);
+    toast(`Toko "${name}" ditambahkan`, 'ok');
+  },
+
+  async shopopen(_, id) {
+    if (!id || id === shopId) return closeDlg();
+    if (cart.length && !confirm('Bill yang sedang diisi akan dikosongkan. Pindah toko?')) return;
+    closeDlg();
+    await openShop(id);
+    toast(`Sekarang di toko "${S.cfg.name}"`, 'ok');
+  },
+
+  async shopdel(_, id) {
+    const s = shops.find(x => x.id === id);
+    if (!s || id === shopId) return;
+    const typed = prompt(`Hapus toko "${s.name}" beserta SEMUA datanya (menu, transaksi, pelanggan, shift)?\n` +
+      'Tindakan ini tidak bisa dibatalkan.\n\nKetik nama toko untuk konfirmasi:');
+    if (typed === null) return;
+    if (typed.trim() !== s.name) return toast('Nama toko tidak cocok — batal menghapus', 'err');
+
+    if (currentUser) {
+      const { error } = await sb.from('kasir_state').delete()
+        .eq('user_id', currentUser.id).eq('store_id', id);
+      if (error) return toast('Gagal menghapus: ' + dbError(error), 'err');
+    }
+    localStorage.removeItem(shopKey(id));
+    shops = shops.filter(x => x.id !== id);
+    saveShops();
+    draw();
+    toast(`Toko "${s.name}" dihapus`);
+  },
+
+  shopmanage() { closeDlg(); location.hash = 'pengaturan'; },
+
+  /* pemilih toko cepat (klik nama toko di sidebar) */
+  shoppick() {
+    document.body.classList.remove('navopen');
+    openDlg(dlgHead('Pilih toko', shops.length + ' toko di akun ini') + `
+      <div class="shop-list">
+        ${shops.map(s => `
+          <button class="shop-item ${s.id === shopId ? 'on' : ''}" data-act="shopopen" data-v="${esc(s.id)}">
+            <span class="shop-ico">🏪</span>
+            <span class="shop-info"><b>${esc(s.name)}</b><small>${esc(s.addr || 'Alamat belum diisi')}</small></span>
+            ${s.id === shopId ? '<span class="badge good">Aktif</span>' : ''}
+          </button>`).join('')}
+      </div>
+      <div class="dlg-acts">
+        <button class="ghost" data-act="shopmanage">Kelola toko</button>
+      </div>`);
   },
 
   snd() { beep(); toast('Suara aktif', 'ok'); },

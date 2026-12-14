@@ -612,9 +612,34 @@ V.pengaturan = () => {
   const c = S.cfg;
   const size = new Blob([JSON.stringify(S)]).size;
 
-  return head('Pengaturan', 'Identitas usaha, biaya, struk, dan data',
-    `<button class="ghost" data-act="backup">⬇ Backup data</button>
+  return head('Pengaturan', 'Toko: ' + c.name + ' · identitas usaha, biaya, struk, dan data',
+    `<button class="ghost" data-act="backup">⬇ Backup toko ini</button>
      <button class="ghost" data-act="restore">⬆ Pulihkan</button>`) + `
+
+  <div class="card shops-card" style="margin-bottom:var(--gap)">
+    <div class="shops-head">
+      <div>
+        <h3>Toko & cabang</h3>
+        <p class="hint" style="margin-top:0">Tiap toko punya menu, stok, transaksi, antrian, pelanggan, shift, dan pengaturan sendiri.
+          ${currentUser ? 'Semua toko tersimpan di akun ini (cloud).' : 'Mode lokal: toko tersimpan di perangkat ini.'}</p>
+      </div>
+      <button class="ac" data-act="shopform">${ic(ICON.plus)} Tambah toko</button>
+    </div>
+    <div class="shop-list">
+      ${shops.map(s => `
+        <div class="shop-item ${s.id === shopId ? 'on' : ''}">
+          <span class="shop-ico">🏪</span>
+          <div class="shop-info">
+            <b>${esc(s.name)}</b>
+            <small>${esc(s.addr || 'Alamat belum diisi')}</small>
+          </div>
+          ${s.id === shopId
+            ? '<span class="badge good">Aktif</span>'
+            : `<button class="ghost sm" data-act="shopopen" data-v="${esc(s.id)}">Buka</button>
+               <button class="ghost sm" data-act="shopdel" data-v="${esc(s.id)}" title="Hapus toko" aria-label="Hapus toko ${esc(s.name)}">✕</button>`}
+        </div>`).join('')}
+    </div>
+  </div>
 
   <div class="grid3">
     <div class="card">
@@ -675,7 +700,7 @@ V.pengaturan = () => {
     <button class="ac" data-act="scfg">${ic(ICON.check)} Simpan pengaturan</button>
     <button class="ghost" data-act="demodata">Isi data contoh</button>
     <span class="grow"></span>
-    <button class="bad" data-act="reset">Reset semua data</button>
+    <button class="bad" data-act="reset">Reset data toko ini</button>
   </div>
 
   <div class="card" style="margin-top:var(--gap)">
