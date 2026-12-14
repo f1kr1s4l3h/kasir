@@ -1,20 +1,45 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kasir</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1e34">
+<meta name="description" content="Kasir Senja — sistem kasir, antrian, stok, dan laporan untuk kedai.">
+<title>Kasir Senja</title>
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261210-mobilefix1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=20261214b">
 </head>
 <body>
-<aside id="side"><div class="brand" id="brand"></div><nav id="nav"></nav></aside>
+
+<div id="boot" class="boot">
+  <div class="boot-logo">🌇</div>
+  <div class="boot-bar"><i></i></div>
+  <p>Menyiapkan kasir…</p>
+</div>
+
+<aside id="side">
+  <div class="brand" id="brand"></div>
+  <nav id="nav"></nav>
+  <div class="side-foot" id="sidefoot"></div>
+</aside>
+
+<div id="scrim" data-act="closenav"></div>
+
 <main id="view"></main>
+
+<nav id="tabbar"></nav>
+
 <dialog id="dlg"></dialog>
+<dialog id="dlg2"></dialog>
 <div id="toast"></div>
 <div id="struk"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="script.js?v=20261207-multishop1"></script>
+<script src="script.js?v=20261214b"></script>
 </body>
 </html>

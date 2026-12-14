@@ -1,0 +1,20 @@
+{
+  "name": "Kasir Senja",
+  "short_name": "Kasir",
+  "description": "Sistem kasir, antrian, stok, dan laporan untuk kedai.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f6fb",
+  "theme_color": "#1b1e34",
+  "lang": "id",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Buka Kasir", "url": "./index.html#kasir" },
+    { "name": "Antrian", "url": "./index.html#antrian" },
+    { "name": "Display Antrian", "url": "./index.html#display" }
+  ]
+}
