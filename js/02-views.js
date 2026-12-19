@@ -341,6 +341,7 @@ V.riwayat = () => {
               <td><div class="rowacts">
                 <button class="ghost sm" data-act="detail" data-id="${t.id}">Detail</button>
                 <button class="ghost sm" data-act="print" data-id="${t.id}">Struk</button>
+                <button class="bad sm" data-act="trxdel" data-id="${t.id}" aria-label="Hapus transaksi ${esc(t.id)}">Hapus</button>
               </div></td>
             </tr>`).join('') || `<tr><td colspan="8">${emptyBox('Tidak ada transaksi pada rentang ini.', '🧾')}</td></tr>`}
         </tbody>

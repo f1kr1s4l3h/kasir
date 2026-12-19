@@ -1,12 +1,12 @@
 /* Service worker Kasir Senja — agar aplikasi tetap jalan saat internet putus */
 
-const CACHE = 'kasir-senja-v4';
+const CACHE = 'kasir-senja-v5';
 
 const SHELL = [
   './',
   './index.html',
-  './style.css?v=20261214c',
-  './script.js?v=20261214c',
+  './style.css?v=20261219a',
+  './script.js?v=20261219a',
   './app.webmanifest',
   './icon.svg',
   './qris.jpeg',

@@ -634,7 +634,7 @@ body.disp #view { padding: 0; max-width: none; }
 /* ---------- 12. DIALOG, TOAST ---------- */
 
 dialog {
-  border: 0; border-radius: var(--r-lg); padding: 24px;
+  margin: auto; border: 0; border-radius: var(--r-lg); padding: 24px;
   width: min(480px, 94vw); background: var(--surface); color: var(--text); box-shadow: var(--sh-3);
 }
 dialog::backdrop { background: #2b1a139e; backdrop-filter: blur(3px); }

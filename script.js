@@ -1180,6 +1180,7 @@ V.riwayat = () => {
               <td><div class="rowacts">
                 <button class="ghost sm" data-act="detail" data-id="${t.id}">Detail</button>
                 <button class="ghost sm" data-act="print" data-id="${t.id}">Struk</button>
+                <button class="bad sm" data-act="trxdel" data-id="${t.id}" aria-label="Hapus transaksi ${esc(t.id)}">Hapus</button>
               </div></td>
             </tr>`).join('') || `<tr><td colspan="8">${emptyBox('Tidak ada transaksi pada rentang ini.', '🧾')}</td></tr>`}
         </tbody>
@@ -1807,13 +1808,14 @@ const dlgHead = (title, sub = '') => `
   </div>`;
 
 /* aksi yang tidak otomatis menyimpan / menggambar ulang */
+const ASK_ACTS = ['trxdel'];
 const SHOP_ACTS = ['shopform', 'shopadd', 'shopopen', 'shopdel', 'shoppick', 'shopmanage'];
 const NO_SAVE = new Set(['mform', 'close', 'print', 'csv', 'snd', 'detail', 'expform', 'custform',
   'openshift', 'closeshift', 'stockin', 'heldlist', 'voidask', 'printrep', 'backup', 'restore',
-  'pickcust', 'opencart', 'setopt', 'noteitem', 'notepick', ...SHOP_ACTS]);
+  'pickcust', 'opencart', 'setopt', 'noteitem', 'notepick', ...SHOP_ACTS, ...ASK_ACTS]);
 const NO_DRAW = new Set(['mform', 'close', 'detail', 'expform', 'custform', 'openshift',
   'closeshift', 'stockin', 'heldlist', 'voidask', 'printrep', 'backup', 'restore', 'pickcust',
-  'csv', 'snd', 'noteitem', 'notepick', ...SHOP_ACTS]);
+  'csv', 'snd', 'noteitem', 'notepick', ...SHOP_ACTS, ...ASK_ACTS]);
 
 const A = {
 
@@ -2108,6 +2110,44 @@ const A = {
     save();
     closeDlg();
     toast('Transaksi dibatalkan', 'ok');
+  },
+
+  /* hapus permanen dari riwayat (beda dengan batal: transaksinya benar-benar hilang) */
+  trxdel(id) {
+    const t = S.trx.find(x => x.id == id);
+    if (!t) return;
+    const batal = t.status === 'Dibatalkan';
+    openDlg(dlgHead('Hapus transaksi ' + t.q, t.id + ' · ' + rp(t.total) + ' · ' + t.method) + `
+      <p>Transaksi ini akan dihapus permanen dari riwayat, laporan, dan antrian. Tindakan ini tidak bisa dibatalkan.</p>
+      ${batal
+        ? '<p class="hint">Stok sudah dikembalikan saat transaksi dibatalkan.</p>'
+        : `<label class="switch" style="margin-top:14px">
+             <input type="checkbox" id="del_stock" checked>
+             <i></i><span>Kembalikan stok menu</span>
+           </label>`}
+      ${t.custId ? '<p class="hint">Total belanja, kunjungan, dan poin pelanggan ikut dikurangi.</p>' : ''}
+      <div class="dlg-acts">
+        <button class="ghost" data-act="close">Kembali</button>
+        <button class="bad" data-act="trxdeldo" data-id="${t.id}">Hapus permanen</button>
+      </div>`);
+  },
+
+  trxdeldo(id) {
+    const t = S.trx.find(x => x.id == id);
+    if (!t) return closeDlg();
+
+    if (t.status !== 'Dibatalkan' && $('#del_stock')?.checked) applyStock(t.items, 1);
+
+    const cu = t.custId && S.customers.find(c => c.id == t.custId);
+    if (cu) {
+      cu.visits = Math.max(0, (cu.visits || 0) - 1);
+      cu.spent = Math.max(0, (cu.spent || 0) - t.total);
+      cu.points = Math.max(0, (cu.points || 0) - Math.floor(t.total / (S.cfg.pointRate || 10000)));
+    }
+
+    S.trx = S.trx.filter(x => x.id != id);
+    closeDlg();
+    toast('Transaksi dihapus', 'ok');
   },
 
   /* ---- menu ---- */
